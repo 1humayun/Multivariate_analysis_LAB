@@ -1,0 +1,271 @@
+#~~~~~~~~~~~~~~~~~~~~~~ Problem 01 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+set.seed(123)
+
+# Generate data set
+mu = 8
+sd = 3
+n = 500
+x_norm = rnorm(n, mean = mu, sd = sd)
+head(x_norm)
+
+shape = 2
+scale = 18
+x.weib = rweibull(n, shape = shape, scale = scale)
+
+lambda = .12
+x.exp = rexp(n, rate = lambda)
+
+
+# ~~~~~~~~~~ pdf 
+# lifetime variable t
+t = seq(0,2,0.2)
+
+# Normal
+f.norm = pnorm(t, mean = mu, sd = sd)
+F.norm = dnorm(t, mean = mu, sd = sd)
+s.norm = 1-F.norm
+h.norm = f.norm/s.norm
+
+# Exponential
+f.exp = pexp(t, rate = lambda)
+F.exp = dexp(t,rate = lambda)
+S.exp = 1-F.exp
+h.exp = f.exp/S.exp
+
+# weibull
+f.weib = pweibull(t,shape = shape, scale = scale)
+F.weib = dweibull(t, shape = shape, scale = scale)
+S.weib = 1-F.weib
+h.weib = f.weib/S.weib
+
+par(mfrow=c(3,4))
+
+plot(t, f.norm, type='l', main = "Normal pdf", xlab = "Time", ylab = "f(t)")
+plot(t, F.norm, type='l', main = "Normal cdf", xlab = "Time", ylab = "F(t)")
+plot(t, s.norm, type='l', main = "Normal Survival", xlab = "Time", ylab = "S(t)")
+plot(t, h.norm, type='l', main = "Normal Hazard", xlab = "Time", ylab = "h(t)")
+
+plot(t, f.exp, type='l', main = "Exponential pdf", xlab = "Time", ylab = "f(t)")
+plot(t, F.exp, type='l', main = "Exponential cdf", xlab = "Time", ylab = "F(t)")
+plot(t, S.exp, type='l', main = "Exponential Survival", xlab = "Time", ylab = "S(t)")
+plot(t, h.exp, type='l', main = "Exponential Hazard", xlab = "Time", ylab = "h(t)")
+
+plot(t, f.weib, type='l', main = "Weibull pdf", xlab = "Time", ylab = "f(t)")
+plot(t, F.weib, type='l', main = "Weibull cdf", xlab = "Time", ylab = "F(t)")
+plot(t, S.weib, type='l', main = "Weibull Survival", xlab = "Time", ylab = "S(t)")
+plot(t, h.weib, type='l', main = "Weibull Hazard", xlab = "Time", ylab = "h(t)")
+
+
+
+#~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Problem 02 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+set.seed(123)
+n = 5000
+mu = 8
+sd = 3
+
+x.norm = rnorm(n, mean = mu, sd = sd)
+
+norm.log.lik = function(theta){
+	mu = theta[1]
+	sigma = theta[2]
+	log.lik = sum(dnorm(x.norm, mean = mu, sd = sigma, log = TRUE))
+	return(-log.lik)
+}
+
+MLE = optim(c(mu = mean(x.norm),sigma= sd(x.norm)), norm.log.lik)
+MLE$par
+
+mu.hat = MLE$par[1]
+sigma.hat = MLE$par[2]
+
+#~~~~~~~~~~~~~~~~~~ (b)
+t = seq(min(x.norm), max(x.norm), length.out= 500)
+
+f = dnorm(t, mu.hat, sigma.hat)
+f2 = pnorm(t, mean = mu.hat, sd = sigma.hat)
+F.norm = pnorm(t,mean= mu.hat, sd=sigma.hat)
+S = 1-F.norm
+
+par(mfrow=c(1,2))
+plot(t,f,type ='l', main = "Estimated Density curve", xlab = "Time", ylab = "Density")
+plot(t,S,type ='l', main = "Estimated Survival curve", xlab = "Time", ylab = "S(t)")
+
+
+# ~~~~~~~~~~~~~~~~~~~ (c)
+MTTF = mu.hat
+MTTF
+
+M =qnorm(.5, mu.hat, sigma.hat, lower.tail = FALSE)
+M
+
+B10 = qnorm(.1, mu.hat, sigma.hat, lower.tail = TRUE)
+B10
+
+
+
+
+#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Problem 03 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+library(survival)
+
+data = read.csv(file.choose())
+head(data)
+names(data)
+t = data$Days
+death = data$Status
+
+# normal
+norm.log.lik = function(theta){
+	mu = theta[1]
+	sigma = theta[2]
+	log.lik = sum(death*dnorm(t, mu, sigma, log= TRUE)+
+			(1-death)*pnorm(t,mu,sigma, lower.tail= FALSE, log = TRUE))
+	return(-log.lik)
+}
+
+MLE.norm = optim(c(mu = mean(t), sigma = sd(t)),norm.log.lik)
+MLE.norm$par
+
+fit.norm = survreg(Surv(t, death)~1, dist= "gaussian")
+fit.norm
+fit.norm$coefficients		# mu.hat
+fit.norm$scale 	# sigma.hat
+
+# Exponential
+exp.log.lik = function(theta){
+	lambda = theta[1]
+	log.lik = sum(death*dexp(t, rate = lambda, log = TRUE)+
+		(1-death)*pexp(t, rate = lambda, lower.tail = FALSE, log=TRUE))
+	return(-log.lik)
+}
+
+MLE.exp = optim(c(lambda= (1/mean(t))), exp.log.lik)
+MLE.exp$par
+
+fit.exp = survreg(Surv(t,death)~1, dist = "exponential")
+fit.exp
+lambda.hat = 1/fit.exp$coefficients 	# lambda.hat
+lambda.hat
+
+# Weibull
+weib.log.lik = function(theta){
+	shape = theta[1]
+	scale = theta[2]
+	
+	log.lik = sum(death*dweibull(t, shape, scale, log = TRUE)+
+		(1-death)*pweibull(t, shape, scale, lower.tail=FALSE, log=TRUE))
+	return(-log.lik)
+}
+
+MLE.weib = optim(c(shape = 1.3,scale = 18),weib.log.lik)
+MLE.weib$par
+
+fit.weib = survreg(Surv(t,death)~1, dist= "weibull")
+fit.weib
+
+shape = 1/fit.weib$scale
+scale = exp(fit.weib$coefficients)
+shape
+scale
+
+# ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Problem 04 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+library(survival)
+
+data = read.csv(file.choose())
+names(data)
+t = data$time
+d = data$ind
+freq = data$freq
+
+km.fit = survfit(Surv(t,d)~1,weights = freq, type = "kaplan-meier")
+km.fit
+summary(km.fit)
+
+norm.fit = survreg(Surv(t,d)~1, weights = freq, dist="gaussian")
+norm.fit
+
+exp.fit = survreg(Surv(t,d)~1, weights = freq ,dist = "exponential")
+exp.fit
+
+weib.fit = survreg(Surv(t,d)~1, weights = freq ,dist = "weibull")
+weib.fit
+
+#AIC 
+AIC(norm.fit, exp.fit, weib.fit)
+
+# PArameter estimate
+
+mu = norm.fit$coefficients
+sigma = norm.fit$scale
+
+lambda = 1/exp(exp.fit$coefficients)
+
+shape = 1/weib.fit$scale
+scale = exp(weib.fit$coefficients)
+
+# survival curve
+time = seq(min(t), max(t), length.out=500)
+
+S.norm = pnorm(time, mu,sigma, lower.tail = FALSE)
+S.norm
+
+S.weib = pweibull(time, shape,scale, lower.tail=FALSE)
+S.exp = pexp(time,rate = lambda, lower.tail=FALSE)
+plot(km.fit,conf.int= FALSE, main='Comparison of survival curve')
+lines(time,S.norm,lty=2)
+lines(time,S.exp,lty=3)
+lines(time,S.weib,lty=4)
+
+legend("topright",
+	legend=c("KM survival curve", "Normal survival", "Exponential", "weibull"), 
+	lty = c(1,2,3,4),lwd = 2)
+
+m.KM = summary(km.fit)$table['median']
+m.KM
+m.norm = qnorm(.50, mu, sigma)
+m.norm
+#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Problem 05 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+library(survival)
+data = read.csv(file.choose())
+data
+
+Bdata = na.omit(data.frame(time =data$Btime, status = data$Bind, group="Before"))
+Bdata
+
+Adata = na.omit(data.frame(time=data$Atime, status = data$Aind, group="After"))
+full.data = rbind(Bdata, Adata)
+full.data
+
+km.group = survfit(Surv(time,status)~group, type = 'kaplan-meier', data = full.data)
+km.group
+
+summary(km.model)
+
+
+plot(km.group,lty=c(1,2))
+
+legend('topright', c('Before', 'After'), lty=2:1)
+
+
+#~~~~~~~~~~~~~~~~~~~~~~~~~~~ Problem 06 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+library(survival)
+data = read.csv(file.choose())
+data
+names(data)
+
+cox.model = coxph(Surv(time,status)~age+treatment+sex, data = data)
+cox.model
+
+
+# effect of Treatments
+km.treat = survfit(Surv(time,status)~treatment, data=data)
+km.treat
+
+
+plot(km.treat, lty= 1:2, main="Survival curve Standard vs new treatment",
+	xlab = "time", ylab = "survival probability")
+legend("topright", c('Standard Treatment', 'New Treatment'),lty=1:2)
+
+
+
